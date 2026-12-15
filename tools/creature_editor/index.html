@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <title>DigiDungeon — редактор существ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">АВТОРСКИЙ ИНСТРУМЕНТ</p>
+      <h1>Библиотека существ</h1>
+      <p class="subtitle">Изменения сохраняются в JSON-библиотеку игры.</p>
+    </div>
+    <div class="file-actions">
+      <button class="button secondary" id="open-library">Открыть JSON</button>
+      <button class="button primary" id="save-library">Сохранить</button>
+      <input id="file-input" type="file" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <div><h2>Существа</h2><span id="record-count" class="muted"></span></div>
+        <button id="new-record" class="icon-button" title="Новое существо" aria-label="Новое существо">＋</button>
+      </div>
+      <label class="search-wrap"><span>⌕</span><input id="search" type="search" placeholder="Поиск по имени или ID"></label>
+      <div id="species-list" class="species-list"></div>
+      <div class="sidebar-foot">
+        <button id="load-default" class="text-button">Загрузить библиотеку проекта</button>
+      </div>
+    </aside>
+
+    <section class="editor">
+      <div class="editor-heading">
+        <div><p class="eyebrow">КАРТОЧКА</p><h2 id="editor-title">Новое существо</h2></div>
+        <div class="record-actions">
+          <button id="duplicate-record" class="button secondary">Создать вариацию</button>
+          <button id="delete-record" class="button danger">Удалить</button>
+        </div>
+      </div>
+
+      <form id="creature-form" autocomplete="off">
+        <section class="card">
+          <h3>Основные данные</h3>
+          <div class="grid two">
+            <label>Имя существа<input id="name" required placeholder="Например, Emberdrake"></label>
+            <label>Технический ID<input id="id" required pattern="[A-Za-z0-9_]+" placeholder="emberdrake"></label>
+            <label>Тип<select id="type"></select></label>
+            <label>Стихия<select id="element"></select></label>
+            <label>Редкость<select id="rarity"></select></label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="section-heading"><div><h3>Характеристики</h3><p>Базовое значение и прирост за уровень</p></div><div class="column-hints"><span>База</span><span>Рост / уровень</span></div></div>
+          <div id="stats" class="stat-list"></div>
+        </section>
+
+        <section class="card">
+          <h3>Заклинания и специальные атаки</h3>
+          <label>Стартовое заклинание<input id="starting-spell" placeholder="spell_id"></label>
+          <div class="grid three choices">
+            <label>Выбор на уровне 25<input id="choices-25" placeholder="spell_one, spell_two"></label>
+            <label>Выбор на уровне 50<input id="choices-50" placeholder="spell_one, spell_two"></label>
+            <label>Выбор на уровне 75<input id="choices-75" placeholder="spell_one, spell_two"></label>
+          </div>
+          <label>Специальные атаки, ID через запятую<input id="special-attacks" placeholder="bite, tail_whip"></label>
+          <p class="hint">Для заклинаний и атак указывайте технические ID из игровых данных.</p>
+        </section>
+
+        <section class="card">
+          <h3>Визуальные ресурсы</h3>
+          <div class="grid three">
+            <label>Портрет<input id="visual-portrait" placeholder="res://assets/portrait.png"></label>
+            <label>Сцена<input id="visual-scene" placeholder="res://creatures/creature.tscn"></label>
+            <label>Спрайт<input id="visual-sprite" placeholder="res://assets/sprite.png"></label>
+          </div>
+        </section>
+
+        <div class="form-footer">
+          <span id="status" role="status">Создайте существо или выберите запись в библиотеке.</span>
+          <button class="button primary" type="submit">Применить изменения</button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Конфигурация gdlint (gdtoolkit) для проекта DIGIDUNGEON.
+# Запуск из каталога digidungeon:  gdlint scripts/
+max-line-length: 120
+max-returns: 8
+max-public-methods: 40
+disable:
+  # config.gd намеренно разбит на секции: константы блока идут рядом с
+  # хелперами этого же блока (см. разделы 2–6 спецификации).
+  - class-definitions-order
