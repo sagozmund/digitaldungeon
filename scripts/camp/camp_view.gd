@@ -17,6 +17,9 @@ var fusion_pick := -1
 var spell_overlay: Control = null
 var spell_choice_ids: Array[String] = []
 var spell_choice_slot := -1
+var creature_overlay: Control = null
+var workshop_panel: Control
+var workshop_open := false
 
 var main: Node
 
@@ -62,43 +65,51 @@ func _build_ui() -> void:
 	items_label.position = Vector2(820, 12)
 	items_label.add_theme_font_size_override("font_size", 16)
 	add_child(items_label)
+	var workshop_tab := Button.new()
+	workshop_tab.text = "Мастерская"
+	workshop_tab.position = Vector2(1080, 8)
+	workshop_tab.size = Vector2(188, 32)
+	workshop_tab.pressed.connect(_toggle_workshop)
+	add_child(workshop_tab)
 
 	# Отряд (слоты К1..К6).
 	var party_title := Label.new()
-	party_title.text = "Отряд"
+	party_title.text = "Отряд · 6-pack"
 	party_title.position = Vector2(12, 44)
 	party_title.add_theme_font_size_override("font_size", 16)
 	add_child(party_title)
 	for i in range(6):
-		var btn := Button.new()
-		btn.position = Vector2(12, 68 + i * 46)
-		btn.size = Vector2(340, 40)
+		var btn := CampSlotButton.new()
+		btn.slot_index = i
+		btn.position = Vector2(12 + (i % 3) * 164, 72 + int(i / 3) * 108)
+		btn.size = Vector2(154, 96)
 		btn.pressed.connect(_on_slot_pressed.bind(i))
+		btn.creature_dropped.connect(_on_creature_dropped)
 		add_child(btn)
 		party_buttons.append(btn)
 
 	# Детали существа.
 	detail_label = Label.new()
-	detail_label.position = Vector2(372, 44)
-	detail_label.size = Vector2(420, 300)
+	detail_label.position = Vector2(516, 44)
+	detail_label.size = Vector2(360, 290)
 	detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail_label.add_theme_font_size_override("font_size", 14)
 	add_child(detail_label)
 
 	detail_buttons = VBoxContainer.new()
-	detail_buttons.position = Vector2(372, 350)
-	detail_buttons.size = Vector2(420, 200)
+	detail_buttons.position = Vector2(516, 340)
+	detail_buttons.size = Vector2(360, 204)
 	add_child(detail_buttons)
 
 	# Действия.
 	action_box = VBoxContainer.new()
-	action_box.position = Vector2(812, 44)
-	action_box.size = Vector2(456, 500)
+	action_box.position = Vector2(900, 44)
+	action_box.size = Vector2(368, 500)
 	add_child(action_box)
 
 	inventory_label = Label.new()
-	inventory_label.position = Vector2(812, 552)
-	inventory_label.size = Vector2(456, 40)
+	inventory_label.position = Vector2(900, 552)
+	inventory_label.size = Vector2(368, 40)
 	inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inventory_label.add_theme_font_size_override("font_size", 13)
 	add_child(inventory_label)
@@ -109,6 +120,12 @@ func _build_ui() -> void:
 	log_label.scroll_following = true
 	log_label.add_theme_font_size_override("normal_font_size", 13)
 	add_child(log_label)
+
+	workshop_panel = Panel.new()
+	workshop_panel.position = Vector2(12, 44)
+	workshop_panel.size = Vector2(1256, 532)
+	workshop_panel.visible = false
+	add_child(workshop_panel)
 
 func _log(text: String) -> void:
 	log_lines.append(text)
@@ -132,25 +149,48 @@ func log_line(text: String) -> void:
 func _refresh() -> void:
 	scrap_label.text = "Scrap: %d" % GameState.scrap
 	van_label.text = "Van %d — слотов: %d/6" % [GameState.van_level, GameState.slot_count()]
+	van_label.text += " · свободно %d/%d" % [GameState.free_slots(), GameState.slot_count()]
 	items_label.text = "Приручение: %d" % GameState.item_count(GameConfig.TAMING_ITEM_ID)
 
 	for i in range(6):
 		var btn: Button = party_buttons[i]
-		var active := i < GameState.slot_count()
-		btn.disabled = not active
 		var inst = GameState.party[i]
-		var text := "К%d — пусто" % (i + 1)
+		var text := "К%d\n＋" % (i + 1)
 		if inst != null:
-			var status := "" if inst.is_alive() else "  [повержено]"
-			text = "К%d — %s%s" % [i + 1, inst.display_name(), status]
+			var status := "" if inst.is_alive() else "\n[повержено]"
+			text = "▮  К%d\n%s%s" % [i + 1, inst.display_name(), status]
 		if i == selected_slot:
-			text = "> " + text
+			text = "◆ " + text
 		btn.text = text
-		btn.modulate = Color.WHITE if active else Color(1, 1, 1, 0.4)
+		var available := inst != null or GameState.free_slots() > 0
+		btn.modulate = Color.WHITE if available else Color(0.55, 0.58, 0.6, 0.65)
+		var can_style := StyleBoxFlat.new()
+		can_style.bg_color = Color(0.20, 0.32, 0.30) if inst != null else (Color(0.39, 0.53, 0.43) if available else Color(0.22, 0.24, 0.24))
+		can_style.border_color = Color(0.78, 0.70, 0.43) if i == selected_slot else Color(0.54, 0.63, 0.53)
+		can_style.set_border_width_all(3 if i == selected_slot else 2)
+		can_style.set_corner_radius_all(15)
+		can_style.content_margin_left = 8
+		can_style.content_margin_right = 8
+		can_style.content_margin_top = 8
+		can_style.content_margin_bottom = 8
+		btn.add_theme_stylebox_override("normal", can_style)
+		var can_hover := can_style.duplicate() as StyleBoxFlat
+		can_hover.bg_color = Color(0.47, 0.62, 0.49) if inst == null and available else Color(0.29, 0.42, 0.39)
+		btn.add_theme_stylebox_override("hover", can_hover)
+		btn.disabled = inst == null and GameState.free_slots() <= 0
+		btn.tooltip_text = "Перетащите существо, чтобы поменять место" if inst != null else "Свободная ячейка"
 
 	_refresh_detail()
 	_refresh_actions()
 	_refresh_inventory()
+	_refresh_workshop()
+	for i in range(party_buttons.size()):
+		party_buttons[i].visible = not workshop_open
+	workshop_panel.visible = workshop_open
+	detail_label.visible = not workshop_open
+	detail_buttons.visible = not workshop_open
+	action_box.visible = not workshop_open
+	inventory_label.visible = not workshop_open
 
 func _refresh_detail() -> void:
 	for child in detail_buttons.get_children():
@@ -158,7 +198,8 @@ func _refresh_detail() -> void:
 	var inst = GameState.party[selected_slot] if selected_slot < GameState.party.size() else null
 	if inst == null:
 		detail_label.text = "К%d — слот пуст." % (selected_slot + 1)
-		_add_detail_button("Закрыть выбор", func(): fusion_pick = -1; _refresh())
+		if GameState.free_slots() > 0:
+			_add_detail_button("Выбрать существо из репозитория", _open_creature_picker)
 		return
 	var spells_text := "—"
 	if not inst.spells.is_empty():
@@ -182,10 +223,10 @@ func _refresh_detail() -> void:
 	if inst.pending_spell_choice:
 		_add_detail_button("Выбрать заклинание (уровень %d)" % inst.pending_choice_level,
 			_open_spell_choice.bind(selected_slot))
-	if selected_slot > 0 and selected_slot < GameState.slot_count():
+	if selected_slot > 0:
 		_add_detail_button("Поменять с К%d" % selected_slot,
 			_swap_with.bind(selected_slot - 1))
-	if selected_slot + 1 < GameState.slot_count():
+	if selected_slot + 1 < GameState.party.size():
 		_add_detail_button("Поменять с К%d" % (selected_slot + 2),
 			_swap_with.bind(selected_slot + 1))
 	if GameState.fusion_built and fusion_pick >= 0 and fusion_pick != selected_slot:
@@ -236,15 +277,6 @@ func _refresh_actions() -> void:
 		GameState.restore_party_mp()
 		_log("Команда отдыхает: HP/MP восстановлены, погибшие подняты.")
 		_refresh())
-
-	if GameState.van_level < GameConfig.MAX_VAN_LEVEL:
-		_add_action("Улучшить Van до %d — %d Scrap" % [
-			GameState.van_level + 1, GameState.van_upgrade_cost()], func():
-			var res := GameState.upgrade_van()
-			_log(res.message)
-			_refresh())
-	else:
-		_add_action("Van максимального уровня", func(): pass)
 
 	if not GameState.shop_built:
 		_add_action("Построить магазин — %d Scrap" % GameConfig.SHOP_BUILD_COST, func():
@@ -303,6 +335,60 @@ func _refresh_inventory() -> void:
 		parts.append("%s ×%d" % [item.display_name if item != null else id, count])
 	inventory_label.text = "Инвентарь: " + (", ".join(parts) if not parts.is_empty() else "пусто")
 
+func _toggle_workshop() -> void:
+	workshop_open = not workshop_open
+	_refresh()
+
+func _refresh_workshop() -> void:
+	for child in workshop_panel.get_children():
+		child.queue_free()
+	var title := Label.new()
+	title.text = "МАСТЕРСКАЯ"
+	title.position = Vector2(24, 20)
+	title.add_theme_font_size_override("font_size", 24)
+	workshop_panel.add_child(title)
+	var intro := Label.new()
+	intro.text = "Транспорт улучшается здесь после обнаружения чертежей."
+	intro.position = Vector2(24, 64)
+	intro.add_theme_font_size_override("font_size", 16)
+	workshop_panel.add_child(intro)
+	var found: Array[String] = []
+	for item_id in GameState.inventory:
+		if String(item_id).begins_with("blueprint_") and GameState.item_count(item_id) > 0:
+			var item = ItemDatabase.get_item(item_id)
+			found.append("%s ×%d" % [item.display_name if item != null else item_id, GameState.item_count(item_id)])
+	var blueprint_label := Label.new()
+	blueprint_label.position = Vector2(24, 112)
+	blueprint_label.add_theme_font_size_override("font_size", 16)
+	if found.is_empty():
+		blueprint_label.text = "Чертежей пока нет. Найденные чертежи появятся в этом списке."
+	else:
+		blueprint_label.text = "Найденные чертежи:\n" + "\n".join(found)
+	workshop_panel.add_child(blueprint_label)
+	var van_card := Label.new()
+	van_card.position = Vector2(24, 210)
+	van_card.size = Vector2(760, 70)
+	van_card.text = "Транспорт: Van %d  ·  вместимость отряда: %d/6" % [GameState.van_level, GameState.slot_count()]
+	van_card.add_theme_font_size_override("font_size", 18)
+	workshop_panel.add_child(van_card)
+	if GameState.van_level < GameConfig.MAX_VAN_LEVEL:
+		var upgrade := Button.new()
+		upgrade.position = Vector2(24, 292)
+		upgrade.size = Vector2(380, 44)
+		upgrade.text = "Улучшить Van до %d — %d Scrap" % [GameState.van_level + 1, GameState.van_upgrade_cost()]
+		upgrade.pressed.connect(func():
+			var res := GameState.upgrade_van()
+			_log(res.message)
+			_refresh())
+		workshop_panel.add_child(upgrade)
+	var note := Label.new()
+	note.position = Vector2(24, 356)
+	note.size = Vector2(920, 90)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.text = "Новые модули транспорта будут открываться найденными чертежами."
+	note.add_theme_font_size_override("font_size", 14)
+	workshop_panel.add_child(note)
+
 # ---------------------------------------------------------------------------
 # Действия
 # ---------------------------------------------------------------------------
@@ -310,7 +396,60 @@ func _refresh_inventory() -> void:
 func _on_slot_pressed(slot: int) -> void:
 	selected_slot = slot
 	fusion_pick = -1
+	if GameState.party[slot] == null and GameState.free_slots() > 0:
+		_open_creature_picker()
+		return
 	_refresh()
+
+func _on_creature_dropped(from: int, to: int) -> void:
+	if GameState.swap_slots(from, to):
+		selected_slot = to
+		_log("Существо перемещено в ячейку К%d." % (to + 1))
+	_refresh()
+
+func _open_creature_picker() -> void:
+	if creature_overlay != null or GameState.free_slots() <= 0:
+		return
+	creature_overlay = Panel.new()
+	creature_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var heading := Label.new()
+	heading.text = "РЕПОЗИТОРИЙ СУЩЕСТВ"
+	heading.position = Vector2(32, 24)
+	heading.add_theme_font_size_override("font_size", 22)
+	creature_overlay.add_child(heading)
+	var close := Button.new()
+	close.text = "Закрыть"
+	close.position = Vector2(1070, 20)
+	close.pressed.connect(_close_creature_picker)
+	creature_overlay.add_child(close)
+	var ids := CreatureDatabase.all_ids()
+	for i in range(ids.size()):
+		var data = CreatureDatabase.get_species(ids[i])
+		var btn := Button.new()
+		btn.position = Vector2(32 + (i % 3) * 396, 80 + int(i / 3) * 58)
+		btn.size = Vector2(370, 48)
+		btn.text = "%s  ·  %s / %s" % [data.display_name, data.species_type, data.element]
+		btn.pressed.connect(_choose_creature.bind(data.id))
+		creature_overlay.add_child(btn)
+	add_child(creature_overlay)
+
+func _choose_creature(species_id: String) -> void:
+	var data = CreatureDatabase.get_species(species_id)
+	if data == null:
+		_close_creature_picker()
+		return
+	var inst := CreatureInstance.from_data(data)
+	if GameState.place_creature(selected_slot, inst):
+		_log("В ячейку К%d добавлено существо %s." % [selected_slot + 1, inst.display_name()])
+	else:
+		_log("Ячейка занята или свободных мест больше нет.")
+	_close_creature_picker()
+	_refresh()
+
+func _close_creature_picker() -> void:
+	if creature_overlay != null:
+		creature_overlay.queue_free()
+		creature_overlay = null
 
 func _swap_with(other: int) -> void:
 	if GameState.swap_slots(selected_slot, other):
@@ -386,3 +525,21 @@ func _close_spell_choice() -> void:
 		spell_overlay.queue_free()
 		spell_overlay = null
 	_refresh()
+
+class CampSlotButton extends Button:
+	signal creature_dropped(from: int, to: int)
+	var slot_index := -1
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if GameState.party[slot_index] == null:
+			return null
+		var preview := Label.new()
+		preview.text = GameState.party[slot_index].display_name()
+		set_drag_preview(preview)
+		return {"party_slot": slot_index}
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.has("party_slot") and int(data.party_slot) != slot_index
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		creature_dropped.emit(int(data.party_slot), slot_index)

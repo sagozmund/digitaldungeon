@@ -48,18 +48,26 @@ func slot_count() -> int:
 
 func free_slots() -> int:
 	var used := 0
-	for i in range(slot_count()):
+	for i in range(party.size()):
 		if party[i] != null:
 			used += 1
-	return slot_count() - used
+	return maxi(slot_count() - used, 0)
 
 func add_creature(inst: CreatureInstance) -> bool:
-	for i in range(slot_count()):
+	for i in range(party.size()):
 		if party[i] == null:
 			party[i] = inst
 			state_changed.emit()
 			return true
 	return false
+
+## Разместить новое существо в выбранной ячейке 6-pack.
+func place_creature(slot: int, inst: CreatureInstance) -> bool:
+	if slot < 0 or slot >= party.size() or party[slot] != null or free_slots() <= 0:
+		return false
+	party[slot] = inst
+	state_changed.emit()
+	return true
 
 func release(slot: int) -> bool:
 	if slot < 0 or slot >= party.size():
@@ -72,7 +80,7 @@ func release(slot: int) -> bool:
 
 ## Поменять местами два слота (перестановка порядка в отряде, раздел 3.4).
 func swap_slots(a: int, b: int) -> bool:
-	if a < 0 or b < 0 or a >= slot_count() or b >= slot_count():
+	if a < 0 or b < 0 or a >= party.size() or b >= party.size():
 		return false
 	var tmp = party[a]
 	party[a] = party[b]
